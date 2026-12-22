@@ -568,6 +568,42 @@ class WebApiTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(resp.status, 400)
 
+    async def test_patch_miot_fields_are_hot_and_validated(self):
+        await self.login()
+        # Formerly rejected as unknown (not in EDITABLE_KEYS); now hot-reloadable.
+        resp, body = await self.request_json(
+            "PATCH",
+            "/api/config",
+            {
+                "use_command": True,
+                "inject_date": True,
+                "stop_mode": "ubus",
+                "stop_command": "3-3",
+                "wakeup_silent_arg": "#0",
+            },
+        )
+        self.assertEqual(resp.status, 200, body)
+        self.assertEqual(self.config.use_command, True)
+        self.assertEqual(self.config.inject_date, True)
+        self.assertEqual(self.config.stop_mode, "ubus")
+        self.assertEqual(self.config.stop_command, "3-3")
+        self.assertEqual(self.config.wakeup_silent_arg, "#0")
+        for key in ("use_command", "inject_date", "stop_mode", "stop_command"):
+            self.assertEqual(body["data"]["modes"][key], "hot", key)
+        self.assertEqual(self.bot.reload_chatbot.await_count, 0)
+
+        # Enum and type checks reject bad values without touching the config.
+        resp, body = await self.request_json(
+            "PATCH", "/api/config", {"stop_mode": "bothh"}
+        )
+        self.assertEqual(resp.status, 400)
+        self.assertEqual(body["error"]["code"], "invalid_field")
+        resp, body = await self.request_json(
+            "PATCH", "/api/config", {"use_command": "yes"}
+        )
+        self.assertEqual(resp.status, 400)
+        self.assertEqual(self.config.stop_mode, "ubus")
+
     async def test_patch_model_swap_encrypts_and_rolls_back_on_failure(self):
         await self.login()
         resp, body = await self.request_json(

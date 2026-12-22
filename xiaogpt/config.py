@@ -16,6 +16,9 @@ WAKEUP_KEYWORD = "小爱同学"
 
 HARDWARE_COMMAND_DICT = {
     # hardware: (tts_command, wakeup_command)
+    # wakeup_command is MIoT spec siid=7 action#1 "Wake Up" (in=[]). Earlier
+    # entries used 7-4, which is "Execute Text Directive" (in=[text, silent]).
+    # Verified against miot-spec-v2 for L15A / L17A / X6A / X10A / X08E.
     "LX06": ("5-1", "5-5"),
     "L05B": ("5-3", "5-4"),
     "S12": ("5-1", "5-5"),  # 第一代小爱，型号 MDZ-25-DA
@@ -24,14 +27,14 @@ HARDWARE_COMMAND_DICT = {
     "L06A": ("5-1", "5-5"),
     "LX04": ("5-1", "5-4"),
     "L05C": ("5-3", "5-4"),
-    "L17A": ("7-3", "7-4"),
-    "X08E": ("7-3", "7-4"),
+    "L17A": ("7-3", "7-1"),
+    "X08E": ("7-3", "7-1"),
     "LX05A": ("5-1", "5-5"),  # 小爱红外版
     "LX5A": ("5-1", "5-5"),  # 小爱红外版
     "L07A": ("5-1", "5-5"),  # Redmi 小爱音箱 Play(l7a)
-    "L15A": ("7-3", "7-4"),
-    "X6A": ("7-3", "7-4"),  # 小米智能家庭屏 6
-    "X10A": ("7-3", "7-4"),  # 小米智能家庭屏 10
+    "L15A": ("7-3", "7-1"),
+    "X6A": ("7-3", "7-1"),  # 小米智能家庭屏 6
+    "X10A": ("7-3", "7-1"),  # 小米智能家庭屏 10
     # add more here
 }
 
@@ -45,6 +48,7 @@ PROVIDER_API_KEY_ENVS = {
 
 KEY_WORD = ("帮我", "请")
 THINKING_MODES = ("", "off", "on")
+STOP_MODES = ("miot", "ubus", "both")
 
 
 def normalize_thinking(value: Any) -> str:
@@ -95,7 +99,19 @@ class Config:
     mute_xiaoai: bool = False
     cookie: str = ""
     use_command: bool = False
+    # Prepend today's date to the system prompt so the model knows "today"
+    inject_date: bool = False
     verbose: int = 0
+    # Second argument appended to the wake-up directive. Empty = none (spec says
+    # in=[]). "#0" sends the string "0", "0" sends the integer 0 (miservice str2val).
+    wakeup_silent_arg: str = ""
+    # How to silence XiaoAi's own answer: "miot" sends `stop_command` via MIoT,
+    # "ubus" calls player_pause, "both" tries MIoT first then ubus.
+    stop_mode: Literal["miot", "ubus", "both"] = "miot"
+    # MIoT stop directive. Default = L15A spec Play Control -> Stop (no args).
+    # L05C and friends use the text directive "5-4 停止播放 #0" instead; X6A has
+    # no Stop action, use stop_mode="ubus" there.
+    stop_command: str = "3-4"
     start_conversation: str = "开始持续对话"
     end_conversation: str = "结束持续对话"
     stream: bool = False

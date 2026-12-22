@@ -184,6 +184,7 @@ class MiServiceMigrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await TTS.get_if_xiaoai_is_playing(self.bot), playing)
 
     async def test_pause_still_checks_playback_status(self):
+        self.bot.config.stop_mode = "ubus"  # exercise the player_pause path explicitly
         for status in (0, 1):
             self.bot.mina_service = SimpleNamespace(
                 player_get_status=AsyncMock(return_value={"status": status}),

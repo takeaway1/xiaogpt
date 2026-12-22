@@ -16,9 +16,21 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Optional
 
 import miservice
+import miservice.miioservice as _miioservice
 from aiohttp import ClientSession, ClientTimeout
 from miservice import MiIOService, MiNAService, miio_command
 from miservice.miaccount import ACCOUNT_BASE, UA_OTP
+
+# miservice 3.0.1 ships a 2020 iOS client identity (iOS-14.4-6.0.103) that Xiaomi
+# now rejects on api.io.mi.com with {"code": -127, "message": "client withdraw"}.
+# MiService PR #68 (merged 2026-12-14, not yet on PyPI) fixes it by bumping the
+# version segment only. ``miio_request`` reads this module-level name at call
+# time, so assigning it here is enough. ``XIAOGPT_MIIO_UA`` overrides the value.
+MIIO_UA_IOS_18_5 = (
+    "iOS-18.5-9.6.603-iPhone12,3--D7744744F7AF32F0544445285880DD63E47D9BE9"
+    "-8816080-84A3F44E137B71AE-iPhone"
+)
+_miioservice.UA_MIIO = os.getenv("XIAOGPT_MIIO_UA", "").strip() or MIIO_UA_IOS_18_5
 from rich import print
 from rich.logging import RichHandler
 from yarl import URL
@@ -40,6 +52,7 @@ from xiaogpt.utils import detect_language, parse_cookie_string
 
 EOF = object()
 PASS_TOKEN_KEYS = ("deviceId", "userId", "passToken")
+_STOP_MIN_GAP = 1.5
 
 
 class MiAccount(miservice.MiAccount):
@@ -168,6 +181,7 @@ class MiGPT:
         self.in_conversation = False
         self.paused = False
         self.pause_reason: Optional[str] = None
+        self._last_stop_at = 0.0
         self.quota_override = False
         usage_path = os.getenv("XIAOGPT_USAGE_PATH")
         if not usage_path:
@@ -810,22 +824,54 @@ class MiGPT:
         playing_info = await self.mina_service.player_get_status(self.device_id)
         return (playing_info or {}).get("status") == 1
 
+    async def _stop_via_miot(self) -> bool:
+        """Send ``stop_command`` through MIoT. Returns False when it failed."""
+        await miio_command(
+            self.miio_service,
+            self.config.mi_did,
+            self.config.stop_command,
+        )
+        return True
+
+    async def _stop_via_ubus(self) -> None:
+        await self.mina_service.player_pause(self.device_id)
+
     async def stop_if_xiaoai_is_playing(self):
+        # Poll loop and run_forever both call this; one directive per 1.5s is enough.
+        now = time.monotonic()
+        if now - self._last_stop_at < _STOP_MIN_GAP:
+            return
         try:
             is_playing = await self.get_if_xiaoai_is_playing()
-            if is_playing:
-                self.log.debug("Muting xiaoai")
-                # stop it
-                await self.mina_service.player_pause(self.device_id)
+            if not is_playing:
+                return
+            self._last_stop_at = now
+            self.log.debug("Muting xiaoai (stop_mode=%s)", self.config.stop_mode)
+            mode = self.config.stop_mode
+            if mode in ("miot", "both"):
+                try:
+                    await self._stop_via_miot()
+                except Exception as exc:  # noqa: BLE001 - fall back to ubus
+                    self.log.warning(
+                        "MIoT stop %r failed, falling back to player_pause: %s",
+                        self.config.stop_command,
+                        exc,
+                    )
+                    await self._stop_via_ubus()
+            if mode in ("ubus", "both"):
+                await self._stop_via_ubus()
         except Exception as exc:  # noqa: BLE001 - muting is best effort
             self.log.warning("Could not mute xiaoai: %s", exc)
 
     async def wakeup_xiaoai(self):
+        directive = f"{self.config.wakeup_command} {WAKEUP_KEYWORD}"
+        if self.config.wakeup_silent_arg:
+            directive += f" {self.config.wakeup_silent_arg}"
         try:
             return await miio_command(
                 self.miio_service,
                 self.config.mi_did,
-                f"{self.config.wakeup_command} {WAKEUP_KEYWORD} 0",
+                directive,
             )
         except Exception as exc:  # noqa: BLE001 - throttling must not restart xiaogpt
             message = str(exc)

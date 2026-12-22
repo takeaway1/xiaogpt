@@ -226,6 +226,17 @@
             <div class="form-grid">
               <label class="check"><input id="wk-mute" type="checkbox"><span>静音小爱（回复时让小爱停止原回答）</span></label>
               <label class="check"><input id="wk-stream" type="checkbox"><span>流式返回模型输出</span></label>
+              <label class="check"><input id="wk-use-command" type="checkbox"><span>use_command（TTS 走 MIoT 指令，L05B/L05C/LX04/X10A 等机型需要）</span></label>
+              <label class="check"><input id="wk-inject-date" type="checkbox"><span>系统提示词注入今天日期</span></label>
+              <label class="field"><span>静音方式 stop_mode</span>
+                <select id="wk-stop-mode">
+                  <option value="miot">miot - MIoT 停止指令（默认）</option>
+                  <option value="ubus">ubus - player_pause（上游行为）</option>
+                  <option value="both">both - 先 MIoT 再 ubus</option>
+                </select>
+              </label>
+              <label class="field"><span>MIoT 停止指令 stop_command</span><input id="wk-stop-command" type="text" placeholder="3-4"></label>
+              <label class="field"><span>唤醒第二入参 wakeup_silent_arg（留空=不带）</span><input id="wk-wakeup-silent" type="text" placeholder="#0"></label>
               <label class="field"><span>日志详细程度 verbose</span>
                 <select id="wk-verbose">
                   <option value="0">0 - 默认</option>

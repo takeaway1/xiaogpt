@@ -244,6 +244,46 @@ xiaogpt --config xiao_config.yaml --set-web-password
 
 <https://www.youtube.com/watch?v=K4YA8YwzOOA>
 
+## 本 Fork（takeaway1/xiaogpt）
+
+基于 District1655 的 Web 管理中心版本（PR #627），叠加第一批实测修复：
+
+- **MIoT 通道修复**：miservice 3.0.1 的 `UA_MIIO` 已被小米下线（`-127 client withdraw`）。导入时替换为
+  [MiService PR #68](https://github.com/Yonsm/MiService/pull/68) 的 iOS-18.5 值；可用环境变量 `XIAOGPT_MIIO_UA` 覆盖。
+- **L15A 系列唤醒命令修正**：`HARDWARE_COMMAND_DICT` 中 L15A / L17A / X6A / X10A / X08E 的 wakeup 从 `7-4`（Execute Text Directive）
+  改为 `7-1`（Wake Up），依据 MIoT 官方 spec。
+- **停止指令可配**：`stop_mode: miot|ubus|both`，默认 MIoT `3-4 Stop`（Play Control），失败自动回落 `player_pause`。
+- **日期注入**：`inject_date: true` 在系统提示词前拼"今天是 YYYY 年 M 月 D 日，星期 X。"
+
+以上字段均可在 Web 管理中心「唤醒配置」页直接修改并热生效，无需重连。
+
+### 镜像与 Release
+
+镜像发布在 GHCR，**同时提供 linux/amd64 和 linux/arm64**：
+
+```bash
+# main 分支每次 push：latest / sha-<短哈希> / <日期>
+docker pull ghcr.io/takeaway1/xiaogpt:latest
+docker pull ghcr.io/takeaway1/xiaogpt:sha-1a2b3c4
+
+# 打 v* 标签（如 v1.0.0）：自动创建 GitHub Release，并产出
+#   1.0.0 / 1.0 / latest 三个镜像标签
+docker pull ghcr.io/takeaway1/xiaogpt:1.0.0
+```
+
+验证多架构 manifest：
+
+```bash
+docker manifest inspect ghcr.io/takeaway1/xiaogpt:latest | grep architecture
+```
+
+> k8s 部署建议钉 `sha-xxx` 或 `v*.*.*` 标签，不要用 `latest`（作者每次 push 都会变）。
+
+### 与上游的差异
+
+详细分析见 [docs/fork-analysis.md](docs/fork-analysis.md)。
+
+---
 ## Docker
 
 ### 常规用法

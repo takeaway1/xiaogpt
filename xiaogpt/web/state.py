@@ -16,7 +16,7 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 from xiaogpt.bot import Chatbot
-from xiaogpt.config import Config, HARDWARE_COMMAND_DICT, normalize_thinking
+from xiaogpt.config import STOP_MODES, Config, HARDWARE_COMMAND_DICT, normalize_thinking
 from xiaogpt.config_store import (
     ConfigError,
     collect_secret_strings,
@@ -59,6 +59,13 @@ HOT_KEYS = {
     "verbose",
     "gpt_options",
     "thinking",
+    # read on every call (do_tts / stop_if_xiaoai_is_playing / wakeup_xiaoai /
+    # bot._messages), so a hot reload is enough and no reconnect is needed
+    "use_command",
+    "inject_date",
+    "stop_mode",
+    "stop_command",
+    "wakeup_silent_arg",
 }
 MODEL_KEYS = {"model", "api_key", "api_base", "api_format", "proxy"}
 TTS_KEYS = {"tts", "tts_options", "volc_access_key", "volc_secret_key"}
@@ -291,6 +298,13 @@ def validate_tts(value: Any) -> str:
     text = _ensure_str(value, "tts", max_len=32)
     if text not in ALLOWED_TTS:
         raise ApiError(400, "invalid_field", "tts 不是受支持的引擎")
+    return text
+
+
+def validate_stop_mode(value: Any) -> str:
+    text = _ensure_str(value, "stop_mode", max_len=8)
+    if text not in STOP_MODES:
+        raise ApiError(400, "invalid_field", "stop_mode 只能是 miot、ubus 或 both")
     return text
 
 
@@ -1120,6 +1134,14 @@ class RuntimeState:
                 out[key] = _ensure_str(value, key, max_len=32).strip()
             elif key in ("mute_xiaoai", "stream"):
                 out[key] = _ensure_bool(value, key)
+            elif key in ("use_command", "inject_date"):
+                out[key] = _ensure_bool(value, key)
+            elif key == "stop_mode":
+                out[key] = validate_stop_mode(value)
+            elif key == "stop_command":
+                out[key] = _ensure_str(value, key, max_len=64).strip()
+            elif key == "wakeup_silent_arg":
+                out[key] = _ensure_str(value, key, max_len=16, allow_empty=True).strip()
             elif key == "verbose":
                 if (
                     isinstance(value, bool)

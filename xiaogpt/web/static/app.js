@@ -635,6 +635,11 @@
       $('wk-prompt').value = cfg.prompt || '';
       $('wk-mute').checked = !!cfg.mute_xiaoai;
       $('wk-stream').checked = !!cfg.stream;
+      $('wk-use-command').checked = !!cfg.use_command;
+      $('wk-inject-date').checked = !!cfg.inject_date;
+      $('wk-stop-mode').value = cfg.stop_mode || 'miot';
+      $('wk-stop-command').value = cfg.stop_command || '';
+      $('wk-wakeup-silent').value = cfg.wakeup_silent_arg || '';
       $('wk-verbose').value = String(cfg.verbose || 0);
     }
 
@@ -1239,8 +1244,15 @@ function resetProfileForm() {
       prompt: $('wk-prompt').value,
       mute_xiaoai: $('wk-mute').checked,
       stream: $('wk-stream').checked,
+      use_command: $('wk-use-command').checked,
+      inject_date: $('wk-inject-date').checked,
+      stop_mode: $('wk-stop-mode').value,
+      stop_command: $('wk-stop-command').value.trim(),
+      wakeup_silent_arg: $('wk-wakeup-silent').value.trim(),
       verbose: parseInt($('wk-verbose').value, 10) || 0
     };
+    if (!payload.stop_command) { toast('stop_command 不能为空', 'err'); return; }
+    if (['miot', 'ubus', 'both'].indexOf(payload.stop_mode) < 0) { toast('stop_mode 无效', 'err'); return; }
     if (!payload.change_prompt_keyword.length) payload.change_prompt_keyword = [];
     if (!payload.start_conversation || !payload.end_conversation) {
       toast('开始/结束对话口令不能为空', 'err');

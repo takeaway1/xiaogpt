@@ -1,11 +1,16 @@
 name: Build Image (GHCR)
 
-# 仅用于本 fork 的自用镜像构建：推送到 GitHub Container Registry，不推 Docker Hub。
-# 部署端只需 docker pull ghcr.io/district1655/xiaogpt:latest
+# Fork 自用镜像：推送到 GitHub Container Registry（ghcr.io/<owner>/xiaogpt），不推 Docker Hub。
+# 多架构：linux/amd64 + linux/arm64（QEMU 模拟构建）。
+# 标签规则：
+#   push main  -> latest / sha-<short> / <YYYYMMDD-HHmm>
+#   push v*    -> <semver>（如 1.2.3）/ <semver-major.minor> / latest
+# 部署端：docker pull ghcr.io/<owner>/xiaogpt:<tag>
 
 on:
   push:
     branches: [ main ]
+    tags: [ "v*" ]
     paths:
       - "xiaogpt/**"
       - "Dockerfile"
@@ -55,18 +60,21 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/xiaogpt
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable={{is_semantic_version_tag}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-,format=short
             type=raw,value={{date 'YYYYMMDD-HHmm'}},enable={{is_default_branch}}
             type=raw,value=${{ inputs.extra_tag }},enable=${{ inputs.extra_tag != '' }}
           labels: |
             org.opencontainers.image.title=xiaogpt
-            org.opencontainers.image.description=xiaogpt with built-in web admin console
+            org.opencontainers.image.description=xiaogpt with built-in web admin console (amd64/arm64)
 
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -76,7 +84,7 @@ jobs:
       - name: Summary
         run: |
           {
-            echo "### 镜像已推送"
+            echo "### 镜像已推送（linux/amd64, linux/arm64）"
             echo ""
             echo '```'
             echo "${{ steps.meta.outputs.tags }}"
