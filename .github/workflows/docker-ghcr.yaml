@@ -87,16 +87,20 @@ jobs:
       - name: Verify multi-arch manifest
         run: |
           # GITHUB_TOKEN has packages:read here; this is the authoritative check.
+          # `imagetools inspect --format '{{json .Manifest}}'` returns the index with
+          # `.manifests` as an object keyed by digest, so iterate its values.
           IMAGE="ghcr.io/${{ github.repository_owner }}/xiaogpt:${{ steps.meta.outputs.version }}"
-          echo "## Image manifest" >> "$GITHUB_STEP_SUMMARY"
-          echo '' >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' \
-            | jq -r '.[] | select(.platform.architecture != "unknown") | "\(.platform.os)/\(.platform.architecture)  \(.digest[0:19])"' \
-            | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          ARCHS=$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' \
-            | jq -r '[.[] | select(.platform.architecture != "unknown") | .platform.architecture] | unique | join(",")')
+          docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' > "$RUNNER_TEMP/manifest.json"
+          ARCHS=$(jq -r '[.manifests[] | select(.platform.architecture != "unknown") | .platform.architecture] | unique | join(",")' "$RUNNER_TEMP/manifest.json")
+          {
+            echo "## Image manifest: \`$IMAGE\`"
+            echo ''
+            echo '| platform | digest |'
+            echo '|---|---|'
+            jq -r '.manifests[] | select(.platform.architecture != "unknown") | "| \(.platform.os)/\(.platform.architecture) | \(.digest[0:19]) |"' "$RUNNER_TEMP/manifest.json"
+            echo ''
+            echo "architectures: \`$ARCHS\`"
+          } >> "$GITHUB_STEP_SUMMARY"
           echo "architectures: $ARCHS"
           echo "$ARCHS" | grep -q amd64 || { echo "::error::amd64 missing from manifest"; exit 1; }
           echo "$ARCHS" | grep -q arm64 || { echo "::error::arm64 missing from manifest"; exit 1; }
