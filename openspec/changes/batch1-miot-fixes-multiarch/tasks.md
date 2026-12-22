@@ -42,7 +42,7 @@
 
 - [x] 7.1 本地：`pdm run black --check .` 通过
 - [x] 7.2 本地：`pdm run python -m unittest discover -s tests -v` 全绿（含新增 4 个测试文件）
-- [ ] 7.3 push main → Actions：CI 绿 ✅（CI #1/#2 均 success，3 个 Python 版本 × black × 68 tests）；`Build Image (GHCR)` #2 success ✅（#1 因 metadata-action 多余 latest 规则失败，已修）；**待办**：`docker manifest inspect` 确认 `linux/amd64,linux/arm64`——需 package 改 public 或 gh 加 `read:packages` scope
+- [x] 7.3 push main → Actions：CI 绿 ✅（CI #1/#2 success，3 Python × black × 68 tests）；`Build Image (GHCR)` #4 success ✅；`Verify multi-arch manifest` 步骤打印 `architectures: amd64,arm64` ✅；tags：`latest` / `sha-4f08cbf` / `20261222-2001`，manifest list `sha256:1cd0a814…`。**注意**：package 当前为 private，k8s 拉取前需改 public 或配 `imagePullSecrets`
 - [ ] 7.4 打 tag `v1.0.0` → `Release` workflow 创建 GitHub Release；镜像有 `v1.0.0` 标签
 - [ ] 7.5 k8s 换镜像，`use_command: true`，`kubectl logs` 无 `-127`；说"帮我 xxx" AI 出声；记录抢答是否仍在
 - [ ] 7.6 说"开始持续对话"后立即追问一句：验证 `7-1` 唤醒在 L15A 上生效（音箱提示音进入聆听，无需再说"小爱同学"）；不生效则 config 覆盖 `wakeup_command: "7-4"` 对照一次，结果写回 design
