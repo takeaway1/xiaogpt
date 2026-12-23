@@ -847,7 +847,13 @@ class MiGPT:
             if not is_playing:
                 self.log.info("XiaoAi is not playing; no stop needed")
                 return
-            self._last_stop_at = now
+            # Claim the slot only after the (awaited) status check: run_forever and
+            # poll_latest_ask call this concurrently, and both pass the gap check
+            # above while the first is still awaiting. Re-check here so the loser
+            # yields instead of sending a second directive within the gap.
+            if time.monotonic() - self._last_stop_at < _STOP_MIN_GAP:
+                return
+            self._last_stop_at = time.monotonic()
             self.log.info("Muting xiaoai (stop_mode=%s)", self.config.stop_mode)
             mode = self.config.stop_mode
             if mode in ("miot", "both"):

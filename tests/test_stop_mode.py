@@ -1,5 +1,6 @@
 """stop_if_xiaoai_is_playing routing: MIoT stop_command vs ubus player_pause."""
 
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
@@ -90,6 +91,18 @@ class StopModeTests(unittest.IsolatedAsyncioTestCase):
             await self.bot.stop_if_xiaoai_is_playing()
             self.assertEqual(cmd.await_count, 2)
             self.bot.mina_service.player_pause.assert_not_awaited()
+
+    async def test_concurrent_callers_send_one_directive(self):
+        # run_forever and poll_latest_ask await stop_if_xiaoai_is_playing at the
+        # same time; the status check yields, so both pass the pre-check gap.
+        # Observed on a real device: two "MIoT stop" lines within one second.
+        self._wire()
+        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+            await asyncio.gather(
+                self.bot.stop_if_xiaoai_is_playing(),
+                self.bot.stop_if_xiaoai_is_playing(),
+            )
+        cmd.assert_awaited_once()
 
 
 if __name__ == "__main__":
