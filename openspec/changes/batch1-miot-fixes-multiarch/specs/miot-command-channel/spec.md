@@ -23,12 +23,17 @@
 
 ### Requirement: 停止指令
 
-`stop_if_xiaoai_is_playing` SHALL 按 `stop_mode` 选择停止方式：`miot` 发 MIoT 指令 `stop_command`（默认 `3-4`，即 L15A spec `Play Control → Stop`，无入参）；`ubus` 调 `mina_service.player_pause`；`both` 先发 MIoT 再调 ubus。MIoT 路径失败时 SHALL 回落到 ubus。
+`stop_if_xiaoai_is_playing` SHALL 按 `stop_mode` 选择停止方式：`miot` 发 MIoT 指令 `stop_command`（默认 `3-4 []`，即 L15A spec `Play Control → Stop`，无入参；**无参数 action 必须带字面量 `[]`**，否则 miservice 将其路由为属性读取并静默返回 `[None]`）；`ubus` 调 `mina_service.player_pause`；`both` 先发 MIoT 再调 ubus。MIoT 路径失败时 SHALL 回落到 ubus。
 
 #### Scenario: 默认 miot 模式成功
 
 - **WHEN** `stop_mode` 未配置（默认 `miot`）且小爱正在播放
-- **THEN** 发送 `miio_command(miio_service, mi_did, "3-4")`，不调用 `player_pause`
+- **THEN** 发送 `miio_command(miio_service, mi_did, "3-4 []")`，底层调用 `miot_action(did, (3, 4), [])`，不调用 `player_pause`
+
+#### Scenario: 裸指令自动补 []
+
+- **WHEN** `stop_command: "3-4"`（用户漏写参数列表）
+- **THEN** 系统自动补为 `"3-4 []"` 再发送，仍作为 action 执行
 
 #### Scenario: 自定义停止指令
 

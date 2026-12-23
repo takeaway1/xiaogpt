@@ -109,9 +109,12 @@ class Config:
     # "ubus" calls player_pause, "both" tries MIoT first then ubus.
     stop_mode: Literal["miot", "ubus", "both"] = "miot"
     # MIoT stop directive. Default = L15A spec Play Control -> Stop (no args).
+    # miservice's miio_command only dispatches an *action* when the text carries
+    # arguments, so an argless action MUST end with the literal `[]`; a bare "3-4"
+    # is silently routed to a prop read and returns [None] without doing anything.
     # L05C and friends use the text directive "5-4 停止播放 #0" instead; X6A has
     # no Stop action, use stop_mode="ubus" there.
-    stop_command: str = "3-4"
+    stop_command: str = "3-4 []"
     start_conversation: str = "开始持续对话"
     end_conversation: str = "结束持续对话"
     stream: bool = False

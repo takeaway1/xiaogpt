@@ -638,7 +638,7 @@
       $('wk-use-command').checked = !!cfg.use_command;
       $('wk-inject-date').checked = !!cfg.inject_date;
       $('wk-stop-mode').value = cfg.stop_mode || 'miot';
-      $('wk-stop-command').value = cfg.stop_command || '';
+      $('wk-stop-command').value = cfg.stop_command || '3-4 []';
       $('wk-wakeup-silent').value = cfg.wakeup_silent_arg || '';
       $('wk-verbose').value = String(cfg.verbose || 0);
     }

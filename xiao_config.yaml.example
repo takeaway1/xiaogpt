@@ -17,9 +17,10 @@ mute_xiaoai: true
 # 静音方式：miot = 发 MIoT stop_command（默认）；ubus = player_pause（上游行为）；both = 先 miot 再 ubus
 # X6A 没有 Stop action，请显式设为 ubus
 stop_mode: miot
-# MIoT 停止指令。默认 3-4 = L15A/L17A/X10A/X08E 的 Play Control -> Stop（无入参）。
-# L05C 等走「执行文本指令」的机型改为："5-4 停止播放 #0"
-stop_command: "3-4"
+# MIoT 停止指令。默认 3-4 [] = L15A/L17A/X10A/X08E 的 Play Control -> Stop（无入参）。
+# 注意：无参数的 action 必须带字面量 []，否则 miservice 会把它当成属性读取，
+# 返回 [None] 且什么都不做（真机踩过）。L05C 等走「执行文本指令」的机型改为："5-4 停止播放 #0"
+stop_command: "3-4 []"
 # 唤醒指令的第二入参。留空 = 不带（MIoT spec in=[]）；"#0" 发字符串 "0"，"0" 发整数 0
 wakeup_silent_arg: ""
 # 在系统提示词前注入今天日期（修 LLM 日期幻觉）

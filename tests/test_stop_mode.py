@@ -1,6 +1,7 @@
 """stop_if_xiaoai_is_playing routing: MIoT stop_command vs ubus player_pause."""
 
 import asyncio
+import logging
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,7 +40,7 @@ class StopModeTests(unittest.IsolatedAsyncioTestCase):
         self._wire()
         with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
             await self.bot.stop_if_xiaoai_is_playing()
-        cmd.assert_awaited_once_with(self.bot.miio_service, "123", "3-4")
+        cmd.assert_awaited_once_with(self.bot.miio_service, "123", "3-4 []")
         self.bot.mina_service.player_pause.assert_not_awaited()
 
     async def test_miot_failure_falls_back_to_pause(self):
@@ -103,6 +104,56 @@ class StopModeTests(unittest.IsolatedAsyncioTestCase):
                 self.bot.stop_if_xiaoai_is_playing(),
             )
         cmd.assert_awaited_once()
+
+    async def test_argless_action_is_dispatched_not_prop_read(self):
+        # Regression from a real device: a bare "3-4" returned [None] because
+        # miio_command routed it to miio_get_props. Must be sent as "3-4 []".
+        from miservice import miio_command
+
+        from xiaogpt.xiaogpt import _ensure_action_args
+
+        self.assertEqual(_ensure_action_args("3-4"), "3-4 []")
+        self.assertEqual(_ensure_action_args("7-1"), "7-1 []")
+        self.assertEqual(_ensure_action_args("3-4 []"), "3-4 []")
+        self.assertEqual(_ensure_action_args("5-4 停止播放 #0"), "5-4 停止播放 #0")
+        self.assertEqual(_ensure_action_args("7-1 小爱同学 #0"), "7-1 小爱同学 #0")
+
+        svc = SimpleNamespace(
+            miot_action=AsyncMock(return_value=0),
+            miio_get_props=AsyncMock(return_value=[None]),
+            device_list=AsyncMock(return_value=[]),
+        )
+        # Without the guard: prop read, no action.
+        await miio_command(svc, "123", "3-4")
+        self.assertEqual(svc.miot_action.await_count, 0)
+        self.assertEqual(svc.miio_get_props.await_count, 1)
+        # With the guard: the action is dispatched.
+        await miio_command(svc, "123", _ensure_action_args("3-4"))
+        self.assertEqual(svc.miot_action.await_count, 1)
+        svc.miot_action.assert_awaited_once_with("123", (3, 4), [])
+
+
+class WakeupDirectiveTests(unittest.IsolatedAsyncioTestCase):
+    def _bot(self, **overrides):
+        bot = MiGPT.__new__(MiGPT)
+        bot.config = Config(hardware="L15A", mi_did="123", **overrides)
+        bot.miio_service = SimpleNamespace()
+        bot.log = logging.getLogger("wakeup-test")
+        return bot
+
+    async def test_default_directive_carries_wake_word_as_argument(self):
+        # "7-1 <wake word>" has an argument token, so miio_command dispatches it
+        # as an action (verified against miservice 3.0.1 routing). No [] is added.
+        bot = self._bot()
+        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+            await bot.wakeup_xiaoai()
+        cmd.assert_awaited_once_with(bot.miio_service, "123", "7-1 小爱同学")
+
+    async def test_silent_arg_is_appended(self):
+        bot = self._bot(wakeup_silent_arg="#0")
+        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+            await bot.wakeup_xiaoai()
+        cmd.assert_awaited_once_with(bot.miio_service, "123", "7-1 小爱同学 #0")
 
 
 if __name__ == "__main__":

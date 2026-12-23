@@ -55,6 +55,21 @@ PASS_TOKEN_KEYS = ("deviceId", "userId", "passToken")
 _STOP_MIN_GAP = 1.5
 
 
+def _ensure_action_args(directive: str) -> str:
+    """Append ``[]`` to an argless MIoT action so miio_command dispatches it.
+
+    miservice's ``miio_command`` parses ``<siid[-piid]> <args...>`` and only
+    calls ``miot_action`` when at least one argument token is present. A bare
+    ``"3-4"`` or ``"7-1"`` is routed to ``miio_get_props`` and silently returns
+    ``[None]``. The spec-declared way to pass zero arguments is the literal ``[]``.
+    Text directives such as ``"5-4 停止播放 #0"`` already carry arguments.
+    """
+    parts = directive.split()
+    if len(parts) == 1 and parts[0].replace("-", "").isdigit():
+        return directive + " []"
+    return directive
+
+
 class MiAccount(miservice.MiAccount):
     """Log in again with the last passToken before falling back to the password.
 
@@ -829,7 +844,7 @@ class MiGPT:
         result = await miio_command(
             self.miio_service,
             self.config.mi_did,
-            self.config.stop_command,
+            _ensure_action_args(self.config.stop_command),
         )
         self.log.info("MIoT stop %r -> %s", self.config.stop_command, result)
         return True
@@ -875,6 +890,10 @@ class MiGPT:
         directive = f"{self.config.wakeup_command} {WAKEUP_KEYWORD}"
         if self.config.wakeup_silent_arg:
             directive += f" {self.config.wakeup_silent_arg}"
+        # miio_command only dispatches a MIoT *action* when the command carries an
+        # argument list; otherwise the text is routed to a prop read and the
+        # wake-up never runs. An argless action must therefore end with `[]`.
+        directive = _ensure_action_args(directive)
         try:
             return await miio_command(
                 self.miio_service,

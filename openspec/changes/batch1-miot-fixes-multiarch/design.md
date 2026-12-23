@@ -23,6 +23,12 @@
 
 `stop_mode` 是用户级决策（和 `mute_xiaoai` 同级），放进 `Config` 并加入 `HOT_KEYS`（热更新）。`use_command` 同样归 `HOT_KEYS`——`do_tts`（L558）每次调用都读 `self.config.use_command`，不需要重连。默认 `miot`——因为 UA 修复后 MIoT 路径对 L15A 更可能掐得住；`ubus` 作为回退。
 
+### D2b. 无参数 MIoT action 必须带 `[]`（真机发现）
+
+miservice 3.0.1 `miio_command`（`miiocommand.py` L119-121）只在 `argc > 0` 时走 `miot_action` 分支；`"3-4"` 这种裸指令会落到 L123 的 `miio_get_props(did, [(3,4)])`，读一个不存在的属性，返回 `[None]`，**Stop 从未执行**。真机日志 `MIoT stop '3-4' -> [None]` 即此症状。spec 声明的零参数写法是字面量 `[]`。
+
+处理：`stop_command` 默认改为 `"3-4 []"`；新增 `_ensure_action_args()` 对单 token 的纯数字指令自动补 `[]`，用户在 Web 里填 `3-4` 也能正常工作。`wakeup_xiaoai` 发的 `"7-1 小爱同学"` 本身带参数，一直走 action 分支，不受影响。
+
 ### D3. 日期注入放在 `ChatBot._messages`，不放 `Config.prompt`
 
 `prompt` 是用户配置，运行时拼日期会污染 Web 显示的配置值。`_messages` 是每次请求构建 messages 的唯一入口（`ask` 和 `ask_stream` 都经过它），在此拼接最干净。`inject_date` 归 `HOT_KEYS`。
@@ -81,5 +87,6 @@ mi-gpt 的 `compatibility.md`（用户实测，标注来源）也写 L15A wakeUp
 - ~~L15A 的 MIoT spec 中停止 action 是否就是 `5-4`？~~ **已核实**：spec 为 `3-4 Stop`，无 siid=5
 - ~~唤醒第二入参 `#0` / `0` 哪个静默？~~ **已核实**：唤醒是 `7-1`，`in=[]`，无需第二入参
 - ~~X6A / X08E 是否也适用 `7-1`？~~ **已核实**：五个型号（L15A / L17A / X10A / X08E / X6A）spec 的 siid=7 完全一致，`7-1` 均为 Wake Up
+- `wakeup_xiaoai` 发 `"7-1 小爱同学"`，把唤醒词当成 action 入参传给 spec 声明 `in=[]` 的 Wake Up——音箱是否忽略多余入参？若唤醒行为异常，改为 `"7-1 []"`（去掉唤醒词）对照
 - X6A 的 siid=3 **没有 `Stop` action**（只有 Play/Pause/Previous/Next）→ `stop_mode=miot` 对 X6A 发 `3-4` 会失败，由“MIoT 失败自动回落 ubus `player_pause`”兜底；X6A 用户建议显式配 `stop_mode: ubus` 或 `stop_command: "3-3"`（Pause）
 - Web 的 `use_command` 是否应该默认显示在"高级配置"？（本 change 只加进 EDITABLE_KEYS，UI 展示位置由 PR #627 的前端决定）
