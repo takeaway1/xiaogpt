@@ -825,12 +825,13 @@ class MiGPT:
         return (playing_info or {}).get("status") == 1
 
     async def _stop_via_miot(self) -> bool:
-        """Send ``stop_command`` through MIoT. Returns False when it failed."""
-        await miio_command(
+        """Send ``stop_command`` through MIoT. Raises when it failed."""
+        result = await miio_command(
             self.miio_service,
             self.config.mi_did,
             self.config.stop_command,
         )
+        self.log.info("MIoT stop %r -> %s", self.config.stop_command, result)
         return True
 
     async def _stop_via_ubus(self) -> None:
@@ -844,9 +845,10 @@ class MiGPT:
         try:
             is_playing = await self.get_if_xiaoai_is_playing()
             if not is_playing:
+                self.log.info("XiaoAi is not playing; no stop needed")
                 return
             self._last_stop_at = now
-            self.log.debug("Muting xiaoai (stop_mode=%s)", self.config.stop_mode)
+            self.log.info("Muting xiaoai (stop_mode=%s)", self.config.stop_mode)
             mode = self.config.stop_mode
             if mode in ("miot", "both"):
                 try:
