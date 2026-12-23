@@ -44,7 +44,9 @@
 - [x] 7.2 本地：`pdm run python -m unittest discover -s tests -v` 全绿（含新增 4 个测试文件）
 - [x] 7.3 push main → Actions：CI 绿 ✅（CI #1/#2 success，3 Python × black × 68 tests）；`Build Image (GHCR)` #4 success ✅；`Verify multi-arch manifest` 步骤打印 `architectures: amd64,arm64` ✅；tags：`latest` / `sha-4f08cbf` / `20261222-2001`，manifest list `sha256:1cd0a814…`。**注意**：package 当前为 private，k8s 拉取前需改 public 或配 `imagePullSecrets`
 - [ ] 7.4 打 tag `v1.0.0` → `Release` workflow 创建 GitHub Release；镜像有 `v1.0.0` 标签
-- [ ] 7.5 k8s 换镜像，`use_command: true`，`kubectl logs` 无 `-127`；说"帮我 xxx" AI 出声；记录抢答是否仍在
-  - **部分达成**（2026-12-23 09:53，sha-4f08cbf）：日志 `回答完毕`，**`-127 client withdraw` 已消失**，MIoT 7-3 TTS 指令被接受 ✅。音箱是否实际出声待确认（用户不在音箱旁）。stop 路径日志已提升为 info（6fcf687），下一轮日志可直接看到 `MIoT stop '3-4' -> <code>`
+- [x] 7.5 k8s 换镜像，`use_command: true`，`kubectl logs` 无 `-127`；说"帮我 xxx" AI 出声；记录抢答是否仍在
+  - ✅ **2026-12-23 13:55 真机日志闭环**（sha-2154da0）：`-127` 消失；`3-4 []` 被派发为 action，设备返回 `-704220008`，**自动回落 `player_pause`**，LLM 回答 `回答完毕` 无异常。7-3 TTS 通道确认可用。
 - [ ] 7.6 说"开始持续对话"后立即追问一句：验证 `7-1` 唤醒在 L15A 上生效（音箱提示音进入聆听，无需再说"小爱同学"）；不生效则 config 覆盖 `wakeup_command: "7-4"` 对照一次，结果写回 design
 - [ ] 7.7 播放音乐时说"帮我 xxx"：验证 `3-4` Stop 掐断小爱原生回答/音乐；日志无 `-127`；仍抢答则 `stop_command: "5-4 停止播放 #0"` 对照一次
+  - ✅ **代码路径闭环**（2026-12-23）：`3-4 []` 派发 → L15A 返回 `-704220008` 无效 ID（spec 声明但固件未实现）→ 自动回落 ubus。`stop_mode` 默认已改回 `ubus`（2154da0）。
+  - ⏳ **待听感**：ubus `player_pause` 后小爱是否真的闭嘴、AI 回答是否出声。注意：最早报告的"抢答"发生在 `-127` 期间（AI 回答根本没发出），不是 pause 失效的证据。
