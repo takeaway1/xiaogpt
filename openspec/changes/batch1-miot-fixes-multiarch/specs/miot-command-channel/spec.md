@@ -23,12 +23,22 @@
 
 ### Requirement: 停止指令
 
-`stop_if_xiaoai_is_playing` SHALL 按 `stop_mode` 选择停止方式：`miot` 发 MIoT 指令 `stop_command`（默认 `3-4 []`，即 L15A spec `Play Control → Stop`，无入参；**无参数 action 必须带字面量 `[]`**，否则 miservice 将其路由为属性读取并静默返回 `[None]`）；`ubus` 调 `mina_service.player_pause`；`both` 先发 MIoT 再调 ubus。MIoT 路径失败时 SHALL 回落到 ubus。
+Config 的 `stop_mode` SHALL 默认为 `ubus`（上游行为，所有机型可用）。`stop_if_xiaoai_is_playing` SHALL 按 `stop_mode` 选择停止方式：`miot` 发 MIoT 指令 `stop_command`（默认 `3-4 []`，即 L15A spec `Play Control → Stop`，无入参；**无参数 action 必须带字面量 `[]`**，否则 miservice 将其路由为属性读取并静默返回 `[None]`）；`ubus` 调 `mina_service.player_pause`；`both` 先发 MIoT 再调 ubus。MIoT 路径返回非 0 码或 `[None]` 时 SHALL 视为失败并回落到 ubus。
 
-#### Scenario: 默认 miot 模式成功
+#### Scenario: 默认 ubus 模式
 
-- **WHEN** `stop_mode` 未配置（默认 `miot`）且小爱正在播放
+- **WHEN** `stop_mode` 未配置且小爱正在播放
+- **THEN** 仅调用 `mina_service.player_pause`，不发送 MIoT 指令
+
+#### Scenario: miot 模式成功
+
+- **WHEN** `stop_mode: miot` 且小爱正在播放，设备返回 `0`
 - **THEN** 发送 `miio_command(miio_service, mi_did, "3-4 []")`，底层调用 `miot_action(did, (3, 4), [])`，不调用 `player_pause`
+
+#### Scenario: 设备拒绝 MIoT 指令
+
+- **WHEN** `stop_mode: miot` 且 `miot_action` 返回负数码（如 L15A 真机对 `3-4` 返回 `-704220008` 无效 ID）
+- **THEN** 记录 warning 并回落到 `player_pause`
 
 #### Scenario: 裸指令自动补 []
 

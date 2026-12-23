@@ -29,6 +29,14 @@ miservice 3.0.1 `miio_command`（`miiocommand.py` L119-121）只在 `argc > 0` �
 
 处理：`stop_command` 默认改为 `"3-4 []"`；新增 `_ensure_action_args()` 对单 token 的纯数字指令自动补 `[]`，用户在 Web 里填 `3-4` 也能正常工作。`wakeup_xiaoai` 发的 `"7-1 小爱同学"` 本身带参数，一直走 action 分支，不受影响。
 
+### D2c. L15A 真机拒绝 `3-4 Stop`，默认回到 ubus（2026-12-23 真机发现）
+
+修完 D2b 的 `[]` 问题后，真机日志变为 `MIoT stop '3-4 []' -> -704220008`。该码在米家错误码表中为 **「无效的 ID」**（mijia-api `errors.md`、ha_xiaomi_home 错误表一致）。spec v1/v2 都声明 `siid=3 action#4 Stop`，但设备固件显然未实现它——**spec 是型号声明，固件可以是子集**。mi-gpt 的 compatibility 表也从未有人在 L15A 上用 `3-x` action（只用 `[3,1,1]` 读状态）。
+
+决策：`stop_mode` 默认改回 `ubus`（上游行为，所有机型可用）；MIoT 路径返回非 0 码或 `[None]` 时**视为失败并回落 ubus**，不再只看异常。`miot` 保留为可选——L05C 用户可用 `5-4 停止播放 #0`。
+
+待验证：`-127` 消失、7-3 TTS 通了之后，**ubus `player_pause` 对 L15A 是否已足够掐断抢答**——之前观察到的"抢答"是在 `-127` 下 AI 回答根本没发出去时看到的，不是 pause 失效的证据。
+
 ### D3. 日期注入放在 `ChatBot._messages`，不放 `Config.prompt`
 
 `prompt` 是用户配置，运行时拼日期会污染 Web 显示的配置值。`_messages` 是每次请求构建 messages 的唯一入口（`ask` 和 `ask_stream` 都经过它），在此拼接最干净。`inject_date` 归 `HOT_KEYS`。
@@ -69,7 +77,7 @@ mi-gpt 的 `compatibility.md`（用户实测，标注来源）也写 L15A wakeUp
 
 | 风险 | 缓解 |
 |---|---|
-| `3-4` Stop 在 L15A 上不生效 | `stop_mode=ubus` 一键回退；MIoT 失败自动回落；`stop_command` 可改 |
+| ~~`3-4` Stop 在 L15A 上不生效~~ **已发生**：真机返回 `-704220008` | 默认 `stop_mode=ubus`；MIoT 非 0 码自动回落；`stop_command` 可改 |
 | X6A 没有 `3-4 Stop`，MIoT 停止对其失败 | MIoT 失败自动回落 ubus；配置示例注明 X6A 用 `stop_mode: ubus` |
 | 上游 MiService 发新版含 iOS-18.5 UA（PR #68 已合并，PyPI 未发） | 删除 patch，一行 revert |
 | 小米再下线 iOS-18.5 客户端 | `XIAOGPT_MIIO_UA` 换 nchao 的 Android UA，无需改代码 |

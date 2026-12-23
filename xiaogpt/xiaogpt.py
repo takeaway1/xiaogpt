@@ -841,12 +841,19 @@ class MiGPT:
 
     async def _stop_via_miot(self) -> bool:
         """Send ``stop_command`` through MIoT. Raises when it failed."""
+        command = _ensure_action_args(self.config.stop_command)
         result = await miio_command(
             self.miio_service,
             self.config.mi_did,
-            _ensure_action_args(self.config.stop_command),
+            command,
         )
-        self.log.info("MIoT stop %r -> %s", self.config.stop_command, result)
+        self.log.info("MIoT stop %r -> %s", command, result)
+        # miot_action returns the device's code: 0 = ok, negative = error
+        # (e.g. -704220008 "invalid ID" when the model lacks that action). A
+        # prop-read fallback returns a list such as [None]; treat that as failure.
+        codes = result if isinstance(result, list) else [result]
+        if codes == [None] or any(code not in (0, None) for code in codes):
+            raise RuntimeError(f"MIoT stop rejected: {result!r}")
         return True
 
     async def _stop_via_ubus(self) -> None:

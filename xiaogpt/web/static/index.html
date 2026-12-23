@@ -230,8 +230,8 @@
               <label class="check"><input id="wk-inject-date" type="checkbox"><span>系统提示词注入今天日期</span></label>
               <label class="field"><span>静音方式 stop_mode</span>
                 <select id="wk-stop-mode">
-                  <option value="miot">miot - MIoT 停止指令（默认）</option>
-                  <option value="ubus">ubus - player_pause（上游行为）</option>
+                  <option value="ubus">ubus - player_pause（默认，上游行为）</option>
+                  <option value="miot">miot - MIoT 停止指令（L15A 实测返回 -704220008，会自动回落 ubus）</option>
                   <option value="both">both - 先 MIoT 再 ubus</option>
                 </select>
               </label>

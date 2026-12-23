@@ -29,7 +29,9 @@ class StopModeTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.close()
         self.temp.cleanup()
 
-    def _wire(self, *, playing=True):
+    def _wire(self, *, playing=True, mode="miot"):
+        # Most tests here exercise the MIoT path explicitly; the shipped default is ubus.
+        self.bot.config.stop_mode = mode
         self.bot.mina_service = SimpleNamespace(
             player_get_status=AsyncMock(return_value={"status": 1 if playing else 0}),
             player_pause=AsyncMock(),
@@ -38,30 +40,36 @@ class StopModeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_default_miot_sends_3_4_without_pause(self):
         self._wire()
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             await self.bot.stop_if_xiaoai_is_playing()
         cmd.assert_awaited_once_with(self.bot.miio_service, "123", "3-4 []")
         self.bot.mina_service.player_pause.assert_not_awaited()
 
     async def test_miot_failure_falls_back_to_pause(self):
         self._wire()
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             cmd.side_effect = RuntimeError("boom")
             await self.bot.stop_if_xiaoai_is_playing()
         self.bot.mina_service.player_pause.assert_awaited_once_with("dev")
 
     async def test_ubus_mode_only_pauses(self):
-        self.bot.config.stop_mode = "ubus"
-        self._wire()
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        self._wire(mode="ubus")
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             await self.bot.stop_if_xiaoai_is_playing()
         cmd.assert_not_awaited()
         self.bot.mina_service.player_pause.assert_awaited_once_with("dev")
 
     async def test_both_mode_does_miot_then_pause(self):
-        self.bot.config.stop_mode = "both"
-        self._wire()
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        self._wire(mode="both")
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             await self.bot.stop_if_xiaoai_is_playing()
         cmd.assert_awaited_once()
         self.bot.mina_service.player_pause.assert_awaited_once_with("dev")
@@ -69,20 +77,26 @@ class StopModeTests(unittest.IsolatedAsyncioTestCase):
     async def test_custom_stop_command_is_used(self):
         self.bot.config.stop_command = "5-4 停止播放 #0"
         self._wire()
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             await self.bot.stop_if_xiaoai_is_playing()
         cmd.assert_awaited_once_with(self.bot.miio_service, "123", "5-4 停止播放 #0")
 
     async def test_not_playing_sends_nothing(self):
         self._wire(playing=False)
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             await self.bot.stop_if_xiaoai_is_playing()
         cmd.assert_not_awaited()
         self.bot.mina_service.player_pause.assert_not_awaited()
 
     async def test_dedupe_applies_across_callers(self):
         self._wire()
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             # run_forever and poll_latest_ask both call this within the same window
             await self.bot.stop_if_xiaoai_is_playing()
             await self.bot.stop_if_xiaoai_is_playing()
@@ -98,7 +112,9 @@ class StopModeTests(unittest.IsolatedAsyncioTestCase):
         # same time; the status check yields, so both pass the pre-check gap.
         # Observed on a real device: two "MIoT stop" lines within one second.
         self._wire()
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             await asyncio.gather(
                 self.bot.stop_if_xiaoai_is_playing(),
                 self.bot.stop_if_xiaoai_is_playing(),
@@ -132,6 +148,30 @@ class StopModeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(svc.miot_action.await_count, 1)
         svc.miot_action.assert_awaited_once_with("123", (3, 4), [])
 
+    async def test_miot_error_code_falls_back_to_pause(self):
+        # Real device: L15A answers -704220008 "invalid ID" for 3-4 Stop.
+        self._wire()
+        with patch(
+            "xiaogpt.xiaogpt.miio_command",
+            new_callable=AsyncMock,
+            return_value=-704220008,
+        ) as cmd:
+            await self.bot.stop_if_xiaoai_is_playing()
+        cmd.assert_awaited_once()
+        self.bot.mina_service.player_pause.assert_awaited_once_with("dev")
+
+    async def test_prop_read_result_falls_back_to_pause(self):
+        # A bare "3-4" is routed to a prop read and yields [None]; must not count as success.
+        self._wire()
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=[None]
+        ) as cmd:
+            await self.bot.stop_if_xiaoai_is_playing()
+        self.bot.mina_service.player_pause.assert_awaited_once_with("dev")
+
+    async def test_shipped_default_is_ubus(self):
+        self.assertEqual(Config().stop_mode, "ubus")
+
 
 class WakeupDirectiveTests(unittest.IsolatedAsyncioTestCase):
     def _bot(self, **overrides):
@@ -145,13 +185,17 @@ class WakeupDirectiveTests(unittest.IsolatedAsyncioTestCase):
         # "7-1 <wake word>" has an argument token, so miio_command dispatches it
         # as an action (verified against miservice 3.0.1 routing). No [] is added.
         bot = self._bot()
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             await bot.wakeup_xiaoai()
         cmd.assert_awaited_once_with(bot.miio_service, "123", "7-1 小爱同学")
 
     async def test_silent_arg_is_appended(self):
         bot = self._bot(wakeup_silent_arg="#0")
-        with patch("xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock) as cmd:
+        with patch(
+            "xiaogpt.xiaogpt.miio_command", new_callable=AsyncMock, return_value=0
+        ) as cmd:
             await bot.wakeup_xiaoai()
         cmd.assert_awaited_once_with(bot.miio_service, "123", "7-1 小爱同学 #0")
 

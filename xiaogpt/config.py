@@ -105,15 +105,16 @@ class Config:
     # Second argument appended to the wake-up directive. Empty = none (spec says
     # in=[]). "#0" sends the string "0", "0" sends the integer 0 (miservice str2val).
     wakeup_silent_arg: str = ""
-    # How to silence XiaoAi's own answer: "miot" sends `stop_command` via MIoT,
+    # How to silence XiaoAi's own answer: "ubus" calls player_pause (upstream
+    # behaviour, works on every model); "miot" sends `stop_command` via MIoT,
     # "ubus" calls player_pause, "both" tries MIoT first then ubus.
-    stop_mode: Literal["miot", "ubus", "both"] = "miot"
-    # MIoT stop directive. Default = L15A spec Play Control -> Stop (no args).
-    # miservice's miio_command only dispatches an *action* when the text carries
-    # arguments, so an argless action MUST end with the literal `[]`; a bare "3-4"
-    # is silently routed to a prop read and returns [None] without doing anything.
-    # L05C and friends use the text directive "5-4 停止播放 #0" instead; X6A has
-    # no Stop action, use stop_mode="ubus" there.
+    stop_mode: Literal["miot", "ubus", "both"] = "ubus"
+    # MIoT stop directive, only used when stop_mode is miot/both.
+    # "3-4 []" is what the L15A spec declares (Play Control -> Stop, no args), but a
+    # real L15A answered -704220008 "invalid ID" for it on 2026-12-23, so it is NOT
+    # the default. An argless action must still end with the literal `[]`: miservice
+    # routes a bare "3-4" to a prop read and silently returns [None].
+    # L05C and friends use the text directive "5-4 停止播放 #0".
     stop_command: str = "3-4 []"
     start_conversation: str = "开始持续对话"
     end_conversation: str = "结束持续对话"
