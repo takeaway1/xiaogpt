@@ -865,6 +865,18 @@ class MiGPT:
         if now - self._last_stop_at < _STOP_MIN_GAP:
             return
         try:
+            mode = self.config.stop_mode
+            if mode == "ubus":
+                # Fast path: pausing an idle player is harmless, so skip the status
+                # round-trip and fire immediately. XiaoAi starts speaking within
+                # ~300ms of the record appearing; every awaited call before the
+                # pause lets the first syllable leak out.
+                if time.monotonic() - self._last_stop_at < _STOP_MIN_GAP:
+                    return
+                self._last_stop_at = time.monotonic()
+                self.log.info("Muting xiaoai (stop_mode=ubus, immediate)")
+                await self._stop_via_ubus()
+                return
             is_playing = await self.get_if_xiaoai_is_playing()
             if not is_playing:
                 self.log.info("XiaoAi is not playing; no stop needed")
@@ -876,8 +888,7 @@ class MiGPT:
             if time.monotonic() - self._last_stop_at < _STOP_MIN_GAP:
                 return
             self._last_stop_at = time.monotonic()
-            self.log.info("Muting xiaoai (stop_mode=%s)", self.config.stop_mode)
-            mode = self.config.stop_mode
+            self.log.info("Muting xiaoai (stop_mode=%s)", mode)
             if mode in ("miot", "both"):
                 try:
                     await self._stop_via_miot()
